@@ -1,0 +1,34 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Бронирование мест</title>
+</head>
+<body>
+    <h1>Бронирование мест в компьютерном классе</h1>
+
+    <form method="POST" action="/booking">
+        <p>Выберите кабинет:</p>
+        <select name="room">
+            <option>301</option>
+            <option>302</option>
+            <option>303</option>
+        </select>
+
+        <p>Выберите дату:</p>
+        <input type="date" name="date" required>
+
+        <p>Время начала:</p>
+        <input type="time" name="start" required>
+
+        <p>Время окончания:</p>
+        <input type="time" name="end" required>
+
+        <p>Номер компьютера:</p>
+        <input type="number" name="computer" min="1" max="15" required>
+
+        <p><button type="submit">Забронировать</button></p>
+    </form>
+</body>
+</html>
