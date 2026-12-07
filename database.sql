@@ -52,3 +52,12 @@ VALUES
     (1, '2026-12-08', '09:00', '10:30'),
     (16, '2026-12-08', '11:00', '12:30'),
     (31, '2026-12-09', '10:00', '11:30');
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (
+        role IN ('student', 'teacher')
+    )
+);

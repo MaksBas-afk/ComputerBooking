@@ -3,12 +3,52 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 import sqlite3
 import json
+import hashlib
+import hmac
+import secrets
+from http.cookies import SimpleCookie
 
+def verify_password(password, stored_hash):
+    salt, password_hash = stored_hash.split(":")
+
+    new_hash = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        bytes.fromhex(salt),
+        600000
+    ).hex()
+
+    return hmac.compare_digest(new_hash, password_hash)
+
+sessions = {}
 
 class Handler(SimpleHTTPRequestHandler):
 
+    def get_user(self):
+        cookie = SimpleCookie()
+        cookie.load(self.headers.get("Cookie", ""))
+
+        if "session" not in cookie:
+            return None
+
+        token = cookie["session"].value
+
+        return sessions.get(token)
 
     def do_GET(self):
+        user = self.get_user()
+        path = urlparse(self.path).path
+
+        if path in ("/admin.html", "/bookings"):
+            if user is None:
+                self.send_response(303)
+                self.send_header("Location", "/login.html")
+                self.end_headers()
+                return
+
+            if user["role"] != "teacher":
+                self.send_error(403, "Access denied")
+                return
         url = urlparse(self.path)
 
         if url.path == "/availability":
@@ -91,6 +131,57 @@ class Handler(SimpleHTTPRequestHandler):
         length = int(self.headers["Content-Length"])
         data = self.rfile.read(length).decode("utf-8")
         booking = parse_qs(data)
+
+        if self.path == "/login":
+            username = booking.get("username", [""])[0]
+            password = booking.get("password", [""])[0]
+
+            connection = sqlite3.connect("booking_new.db")
+            cursor = connection.cursor()
+
+            cursor.execute("""
+                SELECT id, password_hash, role
+                FROM users
+                WHERE username = ?
+            """, (username,))
+
+            user = cursor.fetchone()
+            connection.close()
+
+            if user is None or not verify_password(password, user[1]):
+                self.send_response(401)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+
+                self.wfile.write("""
+                    <h1>Неверный логин или пароль</h1>
+                    <a href="/login.html">Попробовать снова</a>
+                """.encode("utf-8"))
+                return
+
+            token = secrets.token_hex(32)
+
+            sessions[token] = {
+                "user_id": user[0],
+                "username": username,
+                "role": user[2]
+            }
+
+            self.send_response(303)
+
+            self.send_header(
+                "Set-Cookie",
+                f"session={token}; Path=/; HttpOnly; SameSite=Lax"
+            )
+
+            if user[2] == "teacher":
+                self.send_header("Location", "/admin.html")
+            else:
+                self.send_header("Location", "/index.html")
+
+            self.end_headers()
+            return
+
 
 
         if self.path == "/cancel":
