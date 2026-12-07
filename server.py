@@ -1,10 +1,59 @@
 
 from http.server import HTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlparse
 import sqlite3
+import json
 
 
 class Handler(SimpleHTTPRequestHandler):
+
+
+    def do_GET(self):
+        url = urlparse(self.path)
+
+        if url.path == "/availability":
+            params = parse_qs(url.query)
+
+            if not all(key in params for key in ("room", "date", "start", "end")):
+                self.send_error(400, "Missing parameters")
+                return
+
+            room = params["room"][0]
+            date = params["date"][0]
+            start = params["start"][0]
+            end = params["end"][0]
+
+            if start >= end:
+                self.send_error(400, "Invalid time")
+                return
+
+            connection = sqlite3.connect("booking_new.db")
+            cursor = connection.cursor()
+
+            cursor.execute("""
+                SELECT DISTINCT computers.number
+                FROM bookings
+                JOIN computers ON bookings.computer_id = computers.id
+                JOIN rooms ON computers.room_id = rooms.id
+                WHERE rooms.name = ?
+                AND bookings.date = ?
+                AND bookings.start < ?
+                AND bookings.end > ?
+            """, (room, date, end, start))
+
+            occupied = [row[0] for row in cursor.fetchall()]
+
+            connection.close()
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+
+            self.wfile.write(json.dumps(occupied).encode("utf-8"))
+
+        else:
+            super().do_GET()
+
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])

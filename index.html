@@ -1,34 +1,179 @@
-
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <title>Бронирование мест</title>
+
+    <style>
+        .computers {
+            display: grid;
+            grid-template-columns: repeat(5, 100px);
+            gap: 10px;
+            margin: 20px 0;
+        }
+
+        .computer {
+            padding: 20px;
+            border: 1px solid gray;
+            border-radius: 8px;
+            cursor: pointer;
+            background: lightgray;
+        }
+
+        .free {
+            background: lightgreen;
+        }
+
+        .occupied {
+            background: lightcoral;
+            cursor: not-allowed;
+        }
+
+        .selected {
+            background: lightskyblue;
+        }
+    </style>
 </head>
+
 <body>
     <h1>Бронирование мест в компьютерном классе</h1>
 
     <form method="POST" action="/booking">
+
         <p>Выберите кабинет:</p>
-        <select name="room">
+        <select name="room" id="room">
             <option>301</option>
             <option>302</option>
             <option>303</option>
         </select>
 
         <p>Выберите дату:</p>
-        <input type="date" name="date" required>
+        <input type="date" name="date" id="date" required>
 
         <p>Время начала:</p>
-        <input type="time" name="start" required>
+        <input type="time" name="start" id="start" required>
 
         <p>Время окончания:</p>
-        <input type="time" name="end" required>
+        <input type="time" name="end" id="end" required>
 
-        <p>Номер компьютера:</p>
-        <input type="number" name="computer" min="1" max="15" required>
+        <p>Выберите компьютер:</p>
 
-        <p><button type="submit">Забронировать</button></p>
+        <div class="computers" id="computers"></div>
+
+        <input type="hidden" name="computer" id="computer">
+
+        <p id="status">Выберите дату и время</p>
+
+        <button type="submit" id="submit" disabled>
+            Забронировать
+        </button>
+
     </form>
+
+
+    <script>
+        const room = document.getElementById("room");
+        const date = document.getElementById("date");
+        const start = document.getElementById("start");
+        const end = document.getElementById("end");
+
+        const computers = document.getElementById("computers");
+        const computer = document.getElementById("computer");
+        const status = document.getElementById("status");
+        const submit = document.getElementById("submit");
+
+        let requestId = 0;
+
+        async function loadComputers() {
+            const currentRequest = ++requestId;
+
+            computers.innerHTML = "";
+            computer.value = "";
+            submit.disabled = true;
+
+            if (!date.value || !start.value || !end.value) {
+                status.textContent = "Выберите дату и время";
+                return;
+            }
+
+            if (start.value >= end.value) {
+                status.textContent = "Укажите правильное время";
+                return;
+            }
+
+            const params = new URLSearchParams({
+                room: room.value,
+                date: date.value,
+                start: start.value,
+                end: end.value
+            });
+
+            status.textContent = "Загрузка компьютеров...";
+
+            try {
+                const response = await fetch(
+                    "/availability?" + params,
+                    { cache: "no-store" }
+                );
+
+                if (!response.ok) {
+                    throw new Error("Ошибка сервера");
+                }
+
+                const occupied = await response.json();
+
+                if (currentRequest !== requestId) {
+                    return;
+                }
+
+                for (let i = 1; i <= 15; i++) {
+                    const button = document.createElement("button");
+
+                    button.type = "button";
+                    button.textContent = "ПК " + i;
+                    button.className = "computer";
+
+                    if (occupied.includes(i)) {
+                        button.classList.add("occupied");
+                        button.disabled = true;
+                    } else {
+                        button.classList.add("free");
+
+                        button.onclick = function () {
+                            document.querySelectorAll(".selected")
+                                .forEach(element => {
+                                    element.classList.remove("selected");
+                                });
+
+                            button.classList.add("selected");
+                            computer.value = i;
+                            submit.disabled = false;
+
+                            status.textContent = "Выбран компьютер №" + i;
+                        };
+                    }
+
+                    computers.appendChild(button);
+                }
+
+                status.textContent = "Выберите свободный компьютер";
+
+            } catch (error) {
+                if (currentRequest === requestId) {
+                    status.textContent = "Не удалось загрузить компьютеры";
+                }
+            }
+        }
+
+        room.addEventListener("change", loadComputers);
+        date.addEventListener("change", loadComputers);
+        start.addEventListener("change", loadComputers);
+        end.addEventListener("change", loadComputers);
+
+        loadComputers();
+    </script>
+
 </body>
+
 </html>
