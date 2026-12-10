@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Личный кабинет студента</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <a href="/logout" class="logout-button">Выйти</a>
+
+    <h1>Личный кабинет студента</h1>
+
+    <div class="admin-panel">
+
+        <a href="/index.html">← На главную</a>
+
+        <h2>Мои бронирования</h2>
+
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Кабинет</th>
+                        <th>Компьютер</th>
+                        <th>Дата</th>
+                        <th>Начало</th>
+                        <th>Окончание</th>
+                        <th>Действие</th>
+                    </tr>
+                </thead>
+
+                <tbody id="bookings"></tbody>
+
+            </table>
+        </div>
+
+    </div>
+    <script>
+    async function loadBookings() {
+        const table = document.getElementById("bookings");
+
+        try {
+            const response = await fetch("/my-bookings", {
+                cache: "no-store"
+            });
+
+            if (!response.ok) {
+                throw new Error("Ошибка сервера");
+            }
+
+            const bookings = await response.json();
+
+            table.innerHTML = "";
+
+            if (bookings.length === 0) {
+                table.innerHTML = `
+                    <tr>
+                        <td colspan="7">У вас нет бронирований</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            bookings.forEach(booking => {
+                const row = document.createElement("tr");
+
+                const values = [
+                    booking.id,
+                    booking.room,
+                    `ПК ${booking.computer}`,
+                    booking.date,
+                    booking.start,
+                    booking.end
+                ];
+
+                values.forEach(value => {
+                    const cell = row.insertCell();
+                    cell.textContent = value;
+                });
+
+                const cell = row.insertCell();
+                const button = document.createElement("button");
+
+                button.className = "cancel-button";
+                button.textContent = "Отменить";
+                button.disabled = false;
+                button.onclick = () => cancelBooking(booking.id);
+
+                cell.appendChild(button);
+                table.appendChild(row);
+            });
+
+        } catch (error) {
+            table.innerHTML = `
+                <tr>
+                    <td colspan="7">
+                        Не удалось загрузить бронирования
+                    </td>
+                </tr>
+            `;
+        }
+    }
+
+    loadBookings();
+    async function cancelBooking(id) {
+    if (!confirm("Отменить бронирование?")) {
+        return;
+    }
+
+    try {
+        const response = await fetch("/cancel", {
+            method: "POST",
+            body: new URLSearchParams({ id: id })
+        });
+
+        if (!response.ok) {
+            alert("Не удалось отменить бронирование");
+            return;
+        }
+
+        await loadBookings();
+
+    } catch (error) {
+        alert("Ошибка подключения к серверу");
+    }
+}
+</script>
+
+</body>
+
+</html>

@@ -203,3 +203,18 @@ tr:hover {
 .logout-button:hover {
     background-color: #b91c1c;
 }
+.profile-button {
+    position: absolute;
+    top: 26px;
+    right: 130px;
+    background: #2563eb;
+    color: white;
+    padding: 12px 20px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.profile-button:hover {
+    background: #1d4ed8;
+}
