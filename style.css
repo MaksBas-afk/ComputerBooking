@@ -185,3 +185,21 @@ tr:hover {
 .cancel-button:hover {
     background: #fecaca;
 }
+
+.logout-button {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    padding: 10px 20px;
+    background-color: #dc2626;
+    color: white;
+    text-decoration: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    transition: 0.2s;
+}
+
+.logout-button:hover {
+    background-color: #b91c1c;
+}

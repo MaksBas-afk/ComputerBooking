@@ -12,6 +12,7 @@
 <body>
 
     <h1>Панель преподавателя</h1>
+    <a href="/logout" class="logout-button">Выйти</a>
 
     <div class="admin-panel">
 
@@ -26,6 +27,7 @@
                         <th>ID</th>
                         <th>Кабинет</th>
                         <th>Компьютер</th>
+                        <th>Пользователь</th>
                         <th>Дата</th>
                         <th>Начало</th>
                         <th>Окончание</th>
@@ -60,7 +62,7 @@
                 if (bookings.length === 0) {
                     table.innerHTML = `
                         <tr>
-                            <td colspan="7">Бронирований нет</td>
+                            <td colspan="8">Бронирований нет</td>
                         </tr>
                     `;
                     return;
@@ -73,6 +75,7 @@
                         <td>${booking.id}</td>
                         <td>${booking.room}</td>
                         <td>ПК ${booking.computer}</td>
+                        <td>${booking.username ?? "Не указан"}</td>
                         <td>${booking.date}</td>
                         <td>${booking.start}</td>
                         <td>${booking.end}</td>
@@ -90,7 +93,7 @@
             } catch (error) {
                 table.innerHTML = `
                     <tr>
-                        <td colspan="7">
+                        <td colspan="8">
                             Не удалось загрузить бронирования
                         </td>
                     </tr>

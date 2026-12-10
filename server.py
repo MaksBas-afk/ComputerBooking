@@ -1,4 +1,3 @@
-
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import parse_qs, urlparse
 import sqlite3
@@ -7,20 +6,20 @@ import hashlib
 import hmac
 import secrets
 from http.cookies import SimpleCookie
+from datetime import datetime, timedelta
 
 def verify_password(password, stored_hash):
     salt, password_hash = stored_hash.split(":")
 
     new_hash = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        bytes.fromhex(salt),
-        600000
+        "sha256", password.encode("utf-8"), bytes.fromhex(salt), 600000
     ).hex()
 
     return hmac.compare_digest(new_hash, password_hash)
 
+
 sessions = {}
+
 
 class Handler(SimpleHTTPRequestHandler):
 
@@ -35,9 +34,50 @@ class Handler(SimpleHTTPRequestHandler):
 
         return sessions.get(token)
 
+        def do_HEAD(self):
+            self.send_error(405, "Method not allowed")
+
     def do_GET(self):
         user = self.get_user()
         path = urlparse(self.path).path
+        allowed_paths = (
+            "/",
+            "/index.html",
+            "/admin.html",
+            "/login.html",
+            "/style.css",
+            "/availability",
+            "/bookings",
+            "/logout",
+        )
+
+        if path not in allowed_paths:
+            self.send_error(403, "Access denied")
+            return
+        if path in ("/", "/index.html", "/availability"):
+            if user is None:
+                self.send_response(303)
+                self.send_header("Location", "/login.html")
+                self.end_headers()
+                return
+
+        if path == "/logout":
+            cookie = SimpleCookie()
+            cookie.load(self.headers.get("Cookie", ""))
+
+            if "session" in cookie:
+                token = cookie["session"].value
+                sessions.pop(token, None)
+
+            self.send_response(303)
+
+            self.send_header(
+                "Set-Cookie", "session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"
+            )
+
+            self.send_header("Location", "/login.html")
+            self.end_headers()
+            return
 
         if path in ("/admin.html", "/bookings"):
             if user is None:
@@ -70,7 +110,8 @@ class Handler(SimpleHTTPRequestHandler):
             connection = sqlite3.connect("booking_new.db")
             cursor = connection.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT DISTINCT computers.number
                 FROM bookings
                 JOIN computers ON bookings.computer_id = computers.id
@@ -79,7 +120,9 @@ class Handler(SimpleHTTPRequestHandler):
                 AND bookings.date = ?
                 AND bookings.start < ?
                 AND bookings.end > ?
-            """, (room, date, end, start))
+            """,
+                (room, date, end, start),
+            )
 
             occupied = [row[0] for row in cursor.fetchall()]
 
@@ -103,10 +146,12 @@ class Handler(SimpleHTTPRequestHandler):
                     computers.number AS computer,
                     bookings.date,
                     bookings.start,
-                    bookings.end
+                    bookings.end,
+                    users.username AS username
                 FROM bookings
                 JOIN computers ON bookings.computer_id = computers.id
                 JOIN rooms ON computers.room_id = rooms.id
+                LEFT JOIN users ON bookings.user_id = users.id
                 ORDER BY bookings.date, bookings.start
             """)
 
@@ -118,14 +163,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
 
-            self.wfile.write(
-                json.dumps(bookings).encode("utf-8")
-            )
-
+            self.wfile.write(json.dumps(bookings).encode("utf-8"))
 
         else:
             super().do_GET()
-
 
     def do_POST(self):
         length = int(self.headers["Content-Length"])
@@ -139,11 +180,14 @@ class Handler(SimpleHTTPRequestHandler):
             connection = sqlite3.connect("booking_new.db")
             cursor = connection.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 SELECT id, password_hash, role
                 FROM users
                 WHERE username = ?
-            """, (username,))
+            """,
+                (username,),
+            )
 
             user = cursor.fetchone()
             connection.close()
@@ -164,14 +208,13 @@ class Handler(SimpleHTTPRequestHandler):
             sessions[token] = {
                 "user_id": user[0],
                 "username": username,
-                "role": user[2]
+                "role": user[2],
             }
 
             self.send_response(303)
 
             self.send_header(
-                "Set-Cookie",
-                f"session={token}; Path=/; HttpOnly; SameSite=Lax"
+                "Set-Cookie", f"session={token}; Path=/; HttpOnly; SameSite=Lax"
             )
 
             if user[2] == "teacher":
@@ -181,8 +224,6 @@ class Handler(SimpleHTTPRequestHandler):
 
             self.end_headers()
             return
-
-
 
         if self.path == "/cancel":
             try:
@@ -194,10 +235,13 @@ class Handler(SimpleHTTPRequestHandler):
             connection = sqlite3.connect("booking_new.db")
             cursor = connection.cursor()
 
-            cursor.execute("""
+            cursor.execute(
+                """
                 DELETE FROM bookings
                 WHERE id = ?
-            """, (booking_id,))
+            """,
+                (booking_id,),
+            )
 
             deleted = cursor.rowcount
 
@@ -212,29 +256,64 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
 
-            self.wfile.write(
-                json.dumps({"success": True}).encode("utf-8")
-            )
+            self.wfile.write(json.dumps({"success": True}).encode("utf-8"))
             return
 
+        user = self.get_user()
+
+        if user is None:
+            self.send_error(401, "Unauthorized")
+            return
 
         room = booking["room"][0]
         date = booking["date"][0]
         start = booking["start"][0]
         end = booking["end"][0]
+
+        try:
+            booking_start = datetime.strptime(
+                f"{date} {start}", "%Y-%m-%d %H:%M"
+            )
+
+            booking_end = datetime.strptime(
+                f"{date} {end}", "%Y-%m-%d %H:%M"
+            )
+
+        except ValueError:
+            self.send_error(400, "Invalid date or time")
+            return
+
+        now = datetime.now()
+        max_date = now.date() + timedelta(days=30)
+
+        if booking_start < now:
+            self.send_error(400, "Cannot book in the past")
+            return
+
+        if booking_start.date() > max_date:
+            self.send_error(400, "Maximum booking period is 30 days")
+            return
+
+        if booking_end <= booking_start:
+            self.send_error(400, "Invalid booking time")
+            return
+
         computer = booking["computer"][0]
 
         connection = sqlite3.connect("booking_new.db")
         connection.execute("PRAGMA foreign_keys = ON")
         cursor = connection.cursor()
 
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT computers.id
             FROM computers
             JOIN rooms ON computers.room_id = rooms.id
             WHERE rooms.name = ?
             AND computers.number = ?
-        """, (room, computer))
+        """,
+            (room, computer),
+        )
 
         result = cursor.fetchone()
 
@@ -250,14 +329,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(400, "Invalid time")
             return
 
-        
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT id FROM bookings
             WHERE computer_id = ?
             AND date = ?
             AND start < ?
             AND end > ?
-        """, (computer_id, date, end, start))
+        """,
+            (computer_id, date, end, start),
+        )
 
         if cursor.fetchone() is not None:
             connection.close()
@@ -266,17 +347,17 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
 
-            self.wfile.write(
-                "Компьютер уже занят на выбранное время!".encode("utf-8")
-            )
+            self.wfile.write("Компьютер уже занят на выбранное время!".encode("utf-8"))
             return
 
-
-        cursor.execute("""
+        cursor.execute(
+            """
             INSERT INTO bookings
-            (computer_id, date, start, end)
-            VALUES (?, ?, ?, ?)
-        """, (computer_id, date, start, end))
+            (computer_id, date, start, end, user_id)
+            VALUES (?, ?, ?, ?, ?)
+        """,
+            (computer_id, date, start, end, user["user_id"]),
+        )
 
         connection.commit()
         connection.close()
@@ -287,9 +368,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.end_headers()
 
-        self.wfile.write(
-            "Место успешно забронировано!".encode("utf-8")
-        )
+        self.wfile.write("Место успешно забронировано!".encode("utf-8"))
 
 
 server = HTTPServer(("localhost", 8000), Handler)

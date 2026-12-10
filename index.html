@@ -1,19 +1,18 @@
+
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
     <meta charset="UTF-8">
     <title>Бронирование мест</title>
     <link rel="stylesheet" href="style.css">
 </head>
 
-    <meta charset="UTF-8">
-    <title>Бронирование мест</title>
-
-    <link rel="stylesheet" href="style.css">
-</head>
-
 <body>
+
     <h1>Бронирование мест в компьютерном классе</h1>
+
+    <a href="/logout" class="logout-button">Выйти</a>
 
     <form method="POST" action="/booking">
 
@@ -47,8 +46,8 @@
 
     </form>
 
-
     <script>
+
         const room = document.getElementById("room");
         const date = document.getElementById("date");
         const start = document.getElementById("start");
@@ -61,20 +60,63 @@
 
         let requestId = 0;
 
+        function formatDate(value) {
+            const year = value.getFullYear();
+            const month = String(value.getMonth() + 1).padStart(2, "0");
+            const day = String(value.getDate()).padStart(2, "0");
+
+            return `${year}-${month}-${day}`;
+        }
+
+        const today = new Date();
+        const maxDate = new Date();
+
+        maxDate.setDate(maxDate.getDate() + 30);
+
+        date.min = formatDate(today);
+        date.max = formatDate(maxDate);
+
+        function checkBooking() {
+
+            if (!date.value || !start.value || !end.value) {
+                return "Выберите дату и время";
+            }
+
+            if (date.value < date.min || date.value > date.max) {
+                return "Бронировать можно только на ближайшие 30 дней";
+            }
+
+            const bookingStart = new Date(
+                `${date.value}T${start.value}`
+            );
+
+            const bookingEnd = new Date(
+                `${date.value}T${end.value}`
+            );
+
+            if (bookingStart < new Date()) {
+                return "Нельзя бронировать на прошедшее время!";
+            }
+
+            if (bookingEnd <= bookingStart) {
+                return "Время окончания должно быть позже времени начала!";
+            }
+
+            return "";
+        }
+
         async function loadComputers() {
+
             const currentRequest = ++requestId;
 
             computers.innerHTML = "";
             computer.value = "";
             submit.disabled = true;
 
-            if (!date.value || !start.value || !end.value) {
-                status.textContent = "Выберите дату и время";
-                return;
-            }
+            const error = checkBooking();
 
-            if (start.value >= end.value) {
-                status.textContent = "Укажите правильное время";
+            if (error) {
+                status.textContent = error;
                 return;
             }
 
@@ -88,8 +130,9 @@
             status.textContent = "Загрузка компьютеров...";
 
             try {
+
                 const response = await fetch(
-                    "/availability?" + params,
+                    `/availability?${params}`,
                     { cache: "no-store" }
                 );
 
@@ -103,42 +146,63 @@
                     return;
                 }
 
+                if (!Array.isArray(occupied)) {
+                    throw new Error("Неверный ответ сервера");
+                }
+
+                const occupiedNumbers = occupied.map(Number);
+
+                let freeCount = 0;
+
                 for (let i = 1; i <= 15; i++) {
+
                     const button = document.createElement("button");
 
                     button.type = "button";
-                    button.textContent = "ПК " + i;
-                    button.className = "computer";
+                    button.textContent = `ПК ${i}`;
+                    button.classList.add("computer");
 
-                    if (occupied.includes(i)) {
+                    if (occupiedNumbers.includes(i)) {
+
                         button.classList.add("occupied");
                         button.disabled = true;
+
                     } else {
+
+                        freeCount++;
                         button.classList.add("free");
 
-                        button.onclick = function () {
-                            document.querySelectorAll(".selected")
-                                .forEach(element => {
-                                    element.classList.remove("selected");
+                        button.addEventListener("click", function () {
+
+                            document.querySelectorAll(".computers button")
+                                .forEach(item => {
+                                    item.classList.remove("selected");
                                 });
 
                             button.classList.add("selected");
+
                             computer.value = i;
                             submit.disabled = false;
 
-                            status.textContent = "Выбран компьютер №" + i;
-                        };
+                            status.textContent = `Выбран компьютер №${i}`;
+
+                        });
                     }
 
                     computers.appendChild(button);
                 }
 
-                status.textContent = "Выберите свободный компьютер";
+                status.textContent = `Свободных компьютеров: ${freeCount}`;
 
             } catch (error) {
-                if (currentRequest === requestId) {
-                    status.textContent = "Не удалось загрузить компьютеры";
+
+                if (currentRequest !== requestId) {
+                    return;
                 }
+
+                status.textContent = "Не удалось загрузить компьютеры";
+
+                console.error(error);
             }
         }
 
@@ -147,7 +211,26 @@
         start.addEventListener("change", loadComputers);
         end.addEventListener("change", loadComputers);
 
+        document.querySelector('form[action="/booking"]')
+            .addEventListener("submit", function (event) {
+
+                const error = checkBooking();
+
+                if (error) {
+                    event.preventDefault();
+                    alert(error);
+                    loadComputers();
+                    return;
+                }
+
+                if (!computer.value) {
+                    event.preventDefault();
+                    alert("Выберите компьютер!");
+                }
+            });
+
         loadComputers();
+
     </script>
 
 </body>
