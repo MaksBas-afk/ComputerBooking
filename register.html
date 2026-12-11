@@ -1,0 +1,43 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Регистрация</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <h1>Регистрация студента</h1>
+
+    <form method="POST" action="/register">
+
+        <p>Придумайте логин:</p>
+        <input type="text" name="username"
+            minlength="3" maxlength="32" required>
+
+        <p>Придумайте пароль:</p>
+        <input type="password" name="password"
+            minlength="8" required>
+
+        <p>Повторите пароль:</p>
+        <input type="password" name="confirm_password"
+            minlength="8" required>
+
+        <button type="submit" class="register-button">
+            Зарегистрироваться
+        </button>
+
+        <p>
+            Уже есть аккаунт?
+            <a href="/login.html">Войти</a>
+        </p>
+
+    </form>
+
+</body>
+
+</html>

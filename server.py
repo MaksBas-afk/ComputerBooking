@@ -43,6 +43,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         allowed_paths = (
             "/",
+            "/me",
+            "/register.html",
             "/index.html",
             "/admin.html",
             "/login.html",
@@ -167,7 +169,13 @@ class Handler(SimpleHTTPRequestHandler):
                     computers.number AS computer,
                     bookings.date,
                     bookings.start,
-                    bookings.end
+                    bookings.end,
+                    CASE
+                        WHEN datetime(bookings.date || ' ' || bookings.end)
+                            <= datetime('now', 'localtime')
+                        THEN 'Завершённое'
+                        ELSE 'Активное'
+                    END AS status
                 FROM bookings
                 JOIN computers ON bookings.computer_id = computers.id
                 JOIN rooms ON computers.room_id = rooms.id
@@ -184,6 +192,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
 
             self.wfile.write(json.dumps(bookings).encode("utf-8"))
+        elif url.path == "/me":
+            user = self.get_user()
+
+            if user is None:
+                self.send_error(401, "Unauthorized")
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+
+            self.wfile.write(json.dumps({
+                "username": user["username"]
+            }).encode("utf-8"))
         elif url.path == "/bookings":
             connection = sqlite3.connect("booking_new.db")
             connection.row_factory = sqlite3.Row
@@ -197,7 +219,13 @@ class Handler(SimpleHTTPRequestHandler):
                     bookings.date,
                     bookings.start,
                     bookings.end,
-                    users.username AS username
+                    users.username AS username,
+                    CASE
+                        WHEN datetime(bookings.date || ' ' || bookings.end)
+                            <= datetime('now', 'localtime')
+                        THEN 'Завершённое'
+                        ELSE 'Активное'
+                    END AS status
                 FROM bookings
                 JOIN computers ON bookings.computer_id = computers.id
                 JOIN rooms ON computers.room_id = rooms.id
@@ -222,6 +250,59 @@ class Handler(SimpleHTTPRequestHandler):
         length = int(self.headers["Content-Length"])
         data = self.rfile.read(length).decode("utf-8")
         booking = parse_qs(data)
+
+        if self.path == "/register":
+            username = booking.get("username", [""])[0].strip()
+            password = booking.get("password", [""])[0]
+            confirm_password = booking.get("confirm_password", [""])[0]
+
+            if not 3 <= len(username) <= 32:
+                self.send_error(400, "Invalid username")
+                return
+
+            if not 8 <= len(password) <= 128:
+                self.send_error(400, "Invalid password length")
+                return
+
+            if password != confirm_password:
+                self.send_error(400, "Passwords do not match")
+                return
+
+            salt = secrets.token_hex(16)
+
+            password_hash = hashlib.pbkdf2_hmac(
+                "sha256",
+                password.encode("utf-8"),
+                bytes.fromhex(salt),
+                600000
+            ).hex()
+
+            password_hash = salt + ":" + password_hash
+
+            connection = sqlite3.connect("booking_new.db")
+            cursor = connection.cursor()
+
+            try:
+                cursor.execute("""
+                    INSERT INTO users
+                    (username, password_hash, role)
+                    VALUES (?, ?, ?)
+                """, (username, password_hash, "student"))
+
+                connection.commit()
+
+            except sqlite3.IntegrityError:
+                self.send_error(409, "Username already exists")
+                return
+
+            finally:
+                connection.close()
+
+            self.send_response(303)
+            self.send_header("Location", "/login.html")
+            self.end_headers()
+            return
+
 
         if self.path == "/login":
             username = booking.get("username", [""])[0]
@@ -295,12 +376,14 @@ class Handler(SimpleHTTPRequestHandler):
                 cursor.execute("""
                     DELETE FROM bookings
                     WHERE id = ?
+                    AND datetime(date || ' ' || end) > datetime('now', 'localtime')
                 """, (booking_id,))
 
             elif user["role"] == "student":
                 cursor.execute("""
                     DELETE FROM bookings
                     WHERE id = ? AND user_id = ?
+                    AND datetime(date || ' ' || end) > datetime('now', 'localtime')
                 """, (booking_id, user["user_id"]))
 
             else:

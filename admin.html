@@ -31,6 +31,7 @@
                         <th>Дата</th>
                         <th>Начало</th>
                         <th>Окончание</th>
+                        <th>Статус</th>
                         <th>Действие</th>
                     </tr>
                 </thead>
@@ -62,7 +63,7 @@
                 if (bookings.length === 0) {
                     table.innerHTML = `
                         <tr>
-                            <td colspan="8">Бронирований нет</td>
+                            <td colspan="9">Бронирований нет</td>
                         </tr>
                     `;
                     return;
@@ -79,6 +80,11 @@
                         <td>${booking.date}</td>
                         <td>${booking.start}</td>
                         <td>${booking.end}</td>
+                        <td>
+                            <span class="${booking.status === 'Активное' ? 'status-active' : 'status-completed'}">
+                                ${booking.status}
+                            </span>
+                        </td>
                         <td>
                             <button class="cancel-button"
                                 onclick="cancelBooking(${booking.id})">

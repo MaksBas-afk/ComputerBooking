@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Личный кабинет студента</title>
+    <p id="welcome" class="welcome"></p>
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -30,6 +31,7 @@
                         <th>Дата</th>
                         <th>Начало</th>
                         <th>Окончание</th>
+                        <th>Статус</th>
                         <th>Действие</th>
                     </tr>
                 </thead>
@@ -41,6 +43,20 @@
 
     </div>
     <script>
+        async function loadUsername() {
+            const response = await fetch("/me");
+
+            if (!response.ok) {
+                return;
+            }
+
+            const user = await response.json();
+
+            document.getElementById("welcome").textContent =
+                "Добро пожаловать, " + user.username + "!";
+        }
+
+        loadUsername();
     async function loadBookings() {
         const table = document.getElementById("bookings");
 
@@ -60,7 +76,7 @@
             if (bookings.length === 0) {
                 table.innerHTML = `
                     <tr>
-                        <td colspan="7">У вас нет бронирований</td>
+                        <td colspan="8">У вас нет бронирований</td>
                     </tr>
                 `;
                 return;
@@ -75,7 +91,8 @@
                     `ПК ${booking.computer}`,
                     booking.date,
                     booking.start,
-                    booking.end
+                    booking.end,
+                    booking.status
                 ];
 
                 values.forEach(value => {
@@ -88,7 +105,7 @@
 
                 button.className = "cancel-button";
                 button.textContent = "Отменить";
-                button.disabled = false;
+                button.disabled = booking.status === "Завершённое";
                 button.onclick = () => cancelBooking(booking.id);
 
                 cell.appendChild(button);
@@ -98,7 +115,7 @@
         } catch (error) {
             table.innerHTML = `
                 <tr>
-                    <td colspan="7">
+                    <td colspan="8">
                         Не удалось загрузить бронирования
                     </td>
                 </tr>
